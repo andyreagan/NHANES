@@ -22,7 +22,6 @@ from .constants import (
     CRP_MGL_TO_MGDL,
     CRP_UNAVAILABLE_CYCLES,
     GLUCOSE_MGDL_TO_MMOL,
-    LEVINE_VALIDATION_CYCLES,
     MORTALITY_FILE_COLSPECS,
     MORTALITY_FILE_COLUMNS,
     MORTALITY_FILES,
@@ -30,7 +29,6 @@ from .constants import (
     NHANES_III_TO_PHENOAGE,
     NHANES_IV_CYCLES,
     NHANES_IV_TO_PHENOAGE,
-    PHENOAGE_FILE_NAMES,
     PHENOAGE_NHANES_IV_VARS,
     PHENOAGE_VAR_MAPPING,
     get_file_name,
@@ -265,7 +263,7 @@ def _load_xpt(path: Path) -> pd.DataFrame | None:
         return None
 
 
-def load_nhanes_iv_cycle(
+def load_nhanes_iv_cycle(  # noqa: C901
     cycle: str,
     suffix: str,
     start_year: int,
@@ -434,9 +432,21 @@ def prepare_phenoage_data(
     df = df.copy()
 
     # Merge mortality data
-    mort_cols = ["SEQN", "eligstat", "mortstat", "permth_exm", "permth_int", "ucod_leading"]
+    # SEQN is only unique within a survey: NHANES III ids (3-53,623) overlap the
+    # 1999-2010 continuous cycles, so the merge has to be on cycle as well.
+    mort_cols = [
+        "SEQN",
+        "cycle",
+        "eligstat",
+        "mortstat",
+        "permth_exm",
+        "permth_int",
+        "ucod_leading",
+    ]
     mort_available = [c for c in mort_cols if c in mortality.columns]
-    df = df.merge(mortality.loc[:, mort_available], on="SEQN", how="left")
+    df = df.merge(
+        mortality.loc[:, mort_available], on=["SEQN", "cycle"], how="left", validate="m:1"
+    )
 
     # Filter to eligible for mortality follow-up
     n_before = df.shape[0]
